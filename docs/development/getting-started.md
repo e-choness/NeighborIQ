@@ -16,7 +16,7 @@ the email in `ADMIN_EMAILS` to see the Admin page.
 
 ## Frontend with hot reload
 
-Run the backend in Docker and the frontend with Vite (Node 24 LTS):
+Run the backend in Docker and the frontend with Vite (Node 26 LTS):
 
 ```bash
 docker compose up -d api ingestion-worker insights-worker
@@ -27,7 +27,7 @@ Set `VITE_API_PROXY` to point the dev proxy at another API. `npm run typecheck` 
 
 ## Python services on the host
 
-Python 3.14 (3.13 also works; `uv python install 3.14` if your system has neither). The services import `shared/` from the repository root, so put both on `PYTHONPATH`:
+Python 3.15 (3.13 also works; `uv python install 3.15` if your system has neither). The services import `shared/` from the repository root, so put both on `PYTHONPATH`:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate

@@ -191,7 +191,7 @@ def fetch_subject(db: Session, house_id: int) -> Optional[dict]:
 
 
 def valuation_for(db: Session, subject: dict) -> Optional[Valuation]:
-    if subject.get("latitude") is None or not subject.get("sqft"):
+    if subject.get("latitude") is None or subject.get("longitude") is None or not subject.get("sqft"):
         return None
     lat, lon, sqft = float(subject["latitude"]), float(subject["longitude"]), int(subject["sqft"])
     reach = RADII_M[-1]

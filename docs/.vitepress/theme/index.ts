@@ -8,6 +8,7 @@ import './custom.css'
 import ApiReference from './components/ApiReference.vue'
 import CashFlowCalculator from './components/CashFlowCalculator.vue'
 import HexCity from './components/HexCity.vue'
+import Mermaid from './components/Mermaid.vue'
 import Screens from './components/Screens.vue'
 
 export default {
@@ -16,6 +17,7 @@ export default {
   enhanceApp({ app }) {
     app.component('ApiReference', ApiReference)
     app.component('CashFlowCalculator', CashFlowCalculator)
+    app.component('Mermaid', Mermaid)
     app.component('Screens', Screens)
   },
 } satisfies Theme

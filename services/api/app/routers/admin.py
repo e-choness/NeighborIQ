@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 from celery import Celery
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -129,7 +130,8 @@ async def status(db: AsyncSession = Depends(get_db)):
         await db.rollback()
         loads = []
     try:
-        workers = _celery.control.ping(timeout=1.0) or []
+        # Blocking broker round-trip: keep it off the event loop
+        workers = await run_in_threadpool(_celery.control.ping, timeout=1.0) or []
         broker = "up"
     except Exception:
         workers, broker = [], "down"

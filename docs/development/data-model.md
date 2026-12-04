@@ -1,6 +1,6 @@
 # Data model
 
-One PostgreSQL 18 database with PostGIS 3.6. Alembic owns the schema
+One PostgreSQL 18 database with PostGIS 3.7. Alembic owns the schema
 ([`migrations/alembic/versions`](../../migrations/alembic/versions)); ORM models for the application tables live
 in [`shared/models`](../../shared/models). The open-data tables (`od_*`) are written with SQL by the ingestion
 worker and read with SQL by the API, so they have no ORM classes.

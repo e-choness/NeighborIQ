@@ -21,6 +21,11 @@ function url(path: string, query?: Query): string {
 
 let refreshing: Promise<boolean> | null = null
 
+// Credential endpoints answer 401 for a wrong password or a spent refresh token; retrying them
+// after a refresh would be pointless (or loop). /auth/me is not one of them: an expired access
+// token there should be refreshed like anywhere else, or a reload would sign the user out.
+const NO_REFRESH = new Set(['/auth/login', '/auth/signup', '/auth/refresh', '/auth/logout'])
+
 async function refresh(): Promise<boolean> {
   refreshing ??= fetch(url('/auth/refresh'), { method: 'POST', credentials: 'include' })
     .then((r) => r.ok)
@@ -39,7 +44,7 @@ export async function api<T>(
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
-  if (response.status === 401 && retry && !path.startsWith('/auth/')) {
+  if (response.status === 401 && retry && !NO_REFRESH.has(path)) {
     if (await refresh()) return api<T>(path, { ...options, retry: false })
   }
   if (!response.ok) {

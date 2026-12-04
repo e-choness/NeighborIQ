@@ -75,7 +75,7 @@ No service trusts identity headers: every protected route verifies the token its
 
 ## Infrastructure
 
-- **PostgreSQL 18 + PostGIS 3.6** — the only store. Schema owned by Alembic (`migrations/`); services never
+- **PostgreSQL 18 + PostGIS 3.7** — the only store. Schema owned by Alembic (`migrations/`); services never
   create tables in Compose (`AUTO_CREATE_SCHEMA=0`).
 - **Valkey 9** (the BSD-licensed, Redis-compatible fork; Compose service `redis`) — Celery broker only.
 - **Networking** — only `frontend` (and Caddy in prod) publish public ports; `api`, Postgres and Redis bind to

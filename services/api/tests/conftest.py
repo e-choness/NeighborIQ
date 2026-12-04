@@ -9,6 +9,7 @@ import uuid
 os.environ.setdefault("SECURE_COOKIES", "0")  # TestClient speaks plain http
 os.environ.setdefault("ADMIN_EMAILS", "admin_bootstrap_test@example.com")
 os.environ.setdefault("AUTH_RATE_LIMIT", "1000/minute")
+os.environ.setdefault("DB_NULL_POOL", "1")  # each TestClient has its own event loop
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://root:root@postgres:5432/house_discovery")
 
 import pytest

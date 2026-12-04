@@ -22,21 +22,17 @@ import os
 import sys
 from pathlib import Path
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
 from ingestion import benchmarks, canonical, osm, seed, writer
-from shared.database.sync import sync_database_url
+from shared.database.sync import SessionLocal
 
 logger = logging.getLogger("ingestion")
 
-DATABASE_URL = sync_database_url()
 BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/2")
 DATA_DIR = Path(os.getenv("DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
 
 
 def _session():
-    return sessionmaker(bind=create_engine(DATABASE_URL, pool_pre_ping=True))()
+    return SessionLocal()  # one engine and connection pool per process
 
 
 def dispatch_insights(house_ids: list[int]) -> None:

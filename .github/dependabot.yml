@@ -7,20 +7,20 @@ updates:
     schedule: { interval: weekly }
     groups:
       python: { patterns: ["*"] }
-    ignore:
-      # kombu (Celery's transport) requires redis-py < 6.5 — still true in kombu 5.6.2; re-check 2026-12
-      - dependency-name: redis
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
     groups:
       frontend: { patterns: ["*"] }
     ignore:
-      # TypeScript 7 is the native compiler; vue-tsc can't drive it yet — re-check 2026-12
+      # TypeScript 7 (native compiler) has no JS compiler API for vue-tsc yet: wait for vue-tsc 4
+      # (@vue/language-core 4 targets TS >= 7.1), TS 7.1 stable, and typescript-eslint accepting 7.x
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-      # Node types track the runtime (Node 24 LTS); bump together with the Node image — re-check at Node 26 LTS (2026-10)
+      # vue-router 5 declares an optional peer of @pinia/colada ^1; take 2.x once vue-router accepts it
+      - dependency-name: "@pinia/colada"
+        update-types: ["version-update:semver-major"]
+      # Node types track the runtime (Node 26 LTS); bump together with the Node image at Node 28 LTS (2027-10)
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
@@ -36,10 +36,10 @@ updates:
     groups:
       actions: { patterns: ["*"] }
   - package-ecosystem: docker
-    directories: ["/services/api", "/services/ingestion-worker", "/services/insights-worker", "/frontend", "/shared/tests"]
+    directories: ["/services/api", "/services/ingestion-worker", "/services/insights-worker", "/frontend", "/frontend/e2e", "/shared/tests"]
     schedule: { interval: weekly }
     ignore:
-      # Node: LTS lines only (even majors); move to the next LTS deliberately — re-check 2026-10
+      # Node: LTS lines only (even majors); move to the next LTS deliberately — re-check at Node 28 LTS (2027-10)
       - dependency-name: node
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose

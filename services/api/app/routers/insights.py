@@ -424,13 +424,14 @@ def market_points(
                h.price::numeric / NULLIF(h.sqft, 0)                           AS ppsf,
                ry.gross_yield * 100                                           AS gross_yield,
                ry.net_yield * 100                                             AS cap_rate,
-               (SELECT (p.price - h.price)::numeric * 100 / p.price
+               (SELECT (p.price - h.price)::numeric * 100 / NULLIF(p.price, 0)
                 FROM house_price_history p WHERE p.house_id = h.id
                 ORDER BY p.recorded_at, p.id LIMIT 1)                         AS cut_pct,
                EXTRACT(DAY FROM NOW() - h.listed_at)                          AS dom
         FROM house_houses h
         LEFT JOIN house_rental_yields ry ON ry.house_id = h.id
-        WHERE h.is_active = 1 AND LOWER(h.city) = LOWER(:city) AND h.latitude IS NOT NULL
+        WHERE h.is_active = 1 AND LOWER(h.city) = LOWER(:city)
+          AND h.latitude IS NOT NULL AND h.longitude IS NOT NULL
         ORDER BY h.id
         LIMIT :limit
     """),

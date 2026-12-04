@@ -3,12 +3,11 @@ Listing catalogue: search/filter, detail, price history, neighbourhood POIs,
 communities, and admin-only writes.
 """
 
-from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import Float, and_, cast, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas import (
@@ -23,6 +22,17 @@ from app.security import admin_user
 from shared import Community, House, HousePriceHistory, HouseRentalYield, get_db
 
 router = APIRouter(tags=["listings"])
+
+SQFT_PER_M2 = 10.7639  # same factor as the ingestion normaliser (ingestion/canonical.py)
+
+# Integer ÷ integer truncates in PostgreSQL; cast so $/sqft keeps its cents
+_PRICE_PER_SQFT = cast(House.price, Float) / func.nullif(House.sqft, 0)
+
+
+def _contains(term: str) -> str:
+    """ILIKE pattern matching `term` literally (its % and _ are not wildcards)."""
+    escaped = term.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
 
 
 # First recorded asking price — lets clients show "price cut from $X" badges
@@ -115,13 +125,13 @@ async def list_houses(
     """
     conditions = [House.is_active == 1]
     if q:
-        pattern = f"%{q.strip()}%"
+        pattern = _contains(q)
         conditions.append(
             or_(
-                House.title.ilike(pattern),
-                House.community.ilike(pattern),
-                House.street.ilike(pattern),
-                House.postal_code.ilike(pattern),
+                House.title.ilike(pattern, escape="\\"),
+                House.community.ilike(pattern, escape="\\"),
+                House.street.ilike(pattern, escape="\\"),
+                House.postal_code.ilike(pattern, escape="\\"),
             )
         )
     if city:
@@ -129,9 +139,9 @@ async def list_houses(
     if region:
         conditions.append(func.lower(House.region) == region.lower())
     if street:
-        conditions.append(House.street.ilike(f"%{street}%"))
+        conditions.append(House.street.ilike(_contains(street), escape="\\"))
     if community:
-        conditions.append(House.community.ilike(f"%{community}%"))
+        conditions.append(House.community.ilike(_contains(community), escape="\\"))
     if property_type:
         types = [t.strip().lower() for t in property_type.split(",") if t.strip()]
         conditions.append(House.property_type.in_(types))
@@ -171,7 +181,7 @@ async def list_houses(
         "listed_at": House.listed_at,
         "area": House.area,
         "sqft": House.sqft,
-        "price_per_sqft": House.price / func.nullif(House.sqft, 0),
+        "price_per_sqft": _PRICE_PER_SQFT,
         "gross_yield": _GROSS_YIELD,
     }
     sort_field = sort_field_map.get(sort, House.created_at)
@@ -201,13 +211,13 @@ async def search_houses(
     query = select(House, *_EXTRAS).where(House.is_active == 1)
 
     if q:
-        pattern = f"%{q.strip()}%"
+        pattern = _contains(q)
         query = query.where(
             or_(
-                House.title.ilike(pattern),
-                House.community.ilike(pattern),
-                House.street.ilike(pattern),
-                House.postal_code.ilike(pattern),
+                House.title.ilike(pattern, escape="\\"),
+                House.community.ilike(pattern, escape="\\"),
+                House.street.ilike(pattern, escape="\\"),
+                House.postal_code.ilike(pattern, escape="\\"),
             )
         )
     if city:
@@ -322,10 +332,12 @@ async def update_house(
     changes = house_update.model_dump(exclude_unset=True)
     if "price" in changes and changes["price"] != house.price:
         db.add(HousePriceHistory(house_id=house.id, price=changes["price"]))
+    if "sqft" in changes:  # area (m²) is derived from sqft
+        sqft = changes["sqft"]
+        changes["area"] = round(sqft / SQFT_PER_M2, 2) if sqft else None
     for key, value in changes.items():
         setattr(house, key, value)
 
-    house.updated_at = datetime.now()
     await db.commit()
     await db.refresh(house)
     return HouseResponse.model_validate(house)
@@ -343,7 +355,6 @@ async def delete_house(
         raise HTTPException(status_code=404, detail="House not found")
 
     house.is_active = 0
-    house.updated_at = datetime.now()
     await db.commit()
     return {"status": "ok", "message": "House deactivated"}
 
@@ -390,7 +401,7 @@ async def get_community_stats(
         func.min(House.price),
         func.max(House.price),
         func.avg(House.area),
-        func.percentile_cont(0.5).within_group(House.price / func.nullif(House.sqft, 0)),
+        func.percentile_cont(0.5).within_group(_PRICE_PER_SQFT),
     ).where(
         and_(
             House.community == community.name,

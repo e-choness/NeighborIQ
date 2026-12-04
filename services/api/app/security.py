@@ -42,7 +42,7 @@ def optional_user(request: Request) -> Optional[CurrentUser]:
     try:
         payload = verify_token(token, public_key_pem=keys.public_pem, token_type="access")
         return CurrentUser(id=int(payload["sub"]), role=payload.get("role", "user"))
-    except (pyjwt.InvalidTokenError, ValueError, KeyError):
+    except (pyjwt.InvalidTokenError, ValueError, KeyError, TypeError):
         return None
 
 
@@ -52,9 +52,11 @@ def current_user(request: Request) -> CurrentUser:
         raise HTTPException(status_code=401, detail="Missing access token")
     try:
         payload = verify_token(token, public_key_pem=keys.public_pem, token_type="access")
+        return CurrentUser(id=int(payload["sub"]), role=payload.get("role", "user"))
     except pyjwt.InvalidTokenError as e:
         raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
-    return CurrentUser(id=int(payload["sub"]), role=payload.get("role", "user"))
+    except (ValueError, KeyError, TypeError) as e:  # signed, but without a usable subject
+        raise HTTPException(status_code=401, detail="Invalid token: malformed subject") from e
 
 
 def admin_user(user: CurrentUser = Depends(current_user)) -> CurrentUser:

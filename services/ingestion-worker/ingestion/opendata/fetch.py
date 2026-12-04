@@ -35,10 +35,14 @@ def download(url: str, max_age_hours: float = 24 * 7, timeout: int = 300) -> Pat
     logger.info("Downloading %s", url)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     tmp = path.with_suffix(path.suffix + ".part")
-    with urllib.request.urlopen(req, timeout=timeout) as resp, open(tmp, "wb") as out:  # noqa: S310
-        while chunk := resp.read(1 << 20):
-            out.write(chunk)
-    tmp.replace(path)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp, open(tmp, "wb") as out:  # noqa: S310
+            while chunk := resp.read(1 << 20):
+                out.write(chunk)
+        tmp.replace(path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)  # never leave a truncated download in the cache
+        raise
     return path
 
 

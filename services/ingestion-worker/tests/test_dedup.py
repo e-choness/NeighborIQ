@@ -33,12 +33,21 @@ def _make_pipeline(seen_urls=None):
 
 
 class TestRedisDedupPipeline:
-    def test_new_url_passes_through(self):
+    def test_new_url_passes_through_without_marking(self):
+        """Fingerprints are recorded only after the batch is written (mark_seen)."""
         pipeline, mock_client = _make_pipeline()
         item = HouseItem(url="https://feeds.partner.example/listing/101.html")
         result = pipeline.process_item(item, spider=None)
         assert result == item
-        mock_client.setex.assert_called_once()
+        mock_client.setex.assert_not_called()
+        mock_client.pipeline.assert_not_called()
+
+    def test_repeat_within_one_crawl_is_dropped(self):
+        pipeline, _ = _make_pipeline()
+        url = "https://feeds.partner.example/listing/101.html"
+        pipeline.process_item(HouseItem(url=url, price=500000), spider=None)
+        with pytest.raises(DropItem):
+            pipeline.process_item(HouseItem(url=url, price=500000), spider=None)
 
     def test_seen_url_is_dropped(self):
         url = "https://feeds.partner.example/listing/101.html"
@@ -64,15 +73,22 @@ class TestRedisDedupPipeline:
         mock_client.exists.assert_not_called()
         mock_client.setex.assert_not_called()
 
-    def test_ttl_is_set_on_new_url(self):
+    def test_mark_seen_sets_ttl(self):
         pipeline, mock_client = _make_pipeline()
         ttl = 604800  # 7 days
         pipeline.ttl_seconds = ttl
-        item = HouseItem(url="http://example.com/house/999.html")
-        pipeline.process_item(item, spider=None)
-        # setex should be called with our TTL
-        call_args = mock_client.setex.call_args
-        assert call_args[0][1] == ttl
+        url = "http://example.com/house/999.html"
+        pipeline.mark_seen([{"url": url, "price": 500000, "status": "active"}, {"title": "no url"}])
+        redis_pipe = mock_client.pipeline.return_value
+        redis_pipe.setex.assert_called_once_with(pipeline._make_key(url, 500000, "active"), ttl, "1")
+        redis_pipe.execute.assert_called_once()
+
+    def test_mark_seen_survives_redis_errors(self):
+        import redis
+
+        pipeline, mock_client = _make_pipeline()
+        mock_client.pipeline.return_value.execute.side_effect = redis.ConnectionError("down")
+        pipeline.mark_seen([{"url": "http://example.com/house/1.html", "price": 1}])  # no raise
 
     def test_key_uses_sha256_prefix(self):
         import hashlib

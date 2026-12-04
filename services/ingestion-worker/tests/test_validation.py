@@ -98,3 +98,33 @@ def test_half_coordinates_dropped(pipeline):
 
 def test_postal_code_normalized(pipeline):
     assert pipeline.process_item(_item(postal_code="m5v2t6"), spider=None)["postal_code"] == "M5V 2T6"
+
+
+@pytest.mark.parametrize(
+    ("cell", "expected"),
+    [
+        ("https://img.example/a.jpg", ["https://img.example/a.jpg"]),
+        (
+            "https://img.example/a.jpg|https://img.example/b.jpg",
+            ["https://img.example/a.jpg", "https://img.example/b.jpg"],
+        ),
+        ('["https://img.example/a.jpg"]', ["https://img.example/a.jpg"]),
+        ("", []),
+    ],
+)
+def test_csv_images_cell_is_not_split_into_characters(cell, expected):
+    from ingestion.canonical import normalize
+
+    assert normalize({"images": cell})["images"] == expected
+
+
+def test_malformed_price_history_is_ignored():
+    from ingestion.canonical import normalize
+
+    assert normalize({"price_history": "not a list"})["price_history"] == []
+    assert (
+        normalize({"price_history": [{"price": "1", "recorded_at": "2026-01-01"}, "x"]})["price_history"][0][
+            "price"
+        ]
+        == 1
+    )

@@ -10,12 +10,13 @@ Required: url, title, city, region, community, price
 Optional: street, postal_code, property_type, sqft | area (m²), rooms (bedrooms),
           bathrooms, parking, floor, decoration, age, condo_fee (monthly),
           property_tax (annual), status, listed_at (ISO-8601), latitude,
-          longitude, images, source, is_synthetic,
+          longitude, images (list; in CSV a JSON array or "|"-separated URLs), source, is_synthetic,
           price_history: [{"price": int, "recorded_at": ISO-8601}, ...]
 """
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -94,12 +95,35 @@ def normalize(item: dict) -> dict:
     out["listed_at"] = _to_datetime(out.get("listed_at"))
     out["is_synthetic"] = 1 if out.get("is_synthetic") else 0
     out["source"] = out.get("source") or "import"
-    out["images"] = list(out.get("images") or [])
+    out["images"] = _to_list(out.get("images"))
     out["price_history"] = [
         {"price": _to_int(p.get("price")), "recorded_at": _to_datetime(p.get("recorded_at"))}
-        for p in (out.get("price_history") or [])
+        for p in _to_list(out.get("price_history"))
+        if isinstance(p, dict)
     ]
     return out
+
+
+def _to_list(value: Any) -> list:
+    """
+    A list field from JSON (already a list) or from a CSV cell: a JSON array, or
+    URLs separated by "|" or whitespace. A bare string is never split into characters.
+    """
+    if value is None or value == "":
+        return []
+    if isinstance(value, list | tuple):
+        return list(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, list):
+                return parsed
+        return [part for part in text.replace("|", " ").split() if part]
+    return []
 
 
 def validate(item: dict) -> list[str]:

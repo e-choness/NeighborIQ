@@ -32,10 +32,12 @@ DOWNLOADER_MIDDLEWARES = {
     "scraper.middlewares.ratelimit.RateLimitMiddleware": 500,
 }
 
-# Pipeline ordering (lower number = runs first)
+# Pipeline ordering (lower number = runs first). Validation comes first so dedup fingerprints
+# use normalized values ("500000" and 500000 are the same price); dedup only checks — the
+# Postgres pipeline records fingerprints after each committed batch.
 ITEM_PIPELINES = {
-    "scraper.pipelines.dedup.RedisDedupPipeline": 100,
-    "scraper.pipelines.validation.ValidationPipeline": 200,
+    "scraper.pipelines.validation.ValidationPipeline": 100,
+    "scraper.pipelines.dedup.RedisDedupPipeline": 200,
     "scraper.pipelines.postgres.PostgresBatchPipeline": 400,
     "scraper.pipelines.celery_dispatch.CeleryDispatchPipeline": 500,
 }

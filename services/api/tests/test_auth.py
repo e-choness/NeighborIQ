@@ -101,3 +101,36 @@ def test_admin_emails_bootstrap_admin_role() -> None:
         assert r.json()["role"] == "admin" and _claims(c)["role"] == "admin"
         assert c.post("/api/v1/auth/refresh").status_code == 200
         assert _claims(c)["role"] == "admin"
+
+
+def test_email_is_case_insensitive() -> None:
+    """Foo@x.com and foo@x.com are one account: signup stores lower case, login matches either."""
+    email = _email("Case").replace("Case", "MiXeD")
+    with TestClient(app) as c:
+        r = c.post("/api/v1/auth/signup", json={"email": email, "password": "secure_password123"})
+        assert r.status_code == 200 and r.json()["email"] == email.lower()
+        dup = c.post("/api/v1/auth/signup", json={"email": email.lower(), "password": "secure_password123"})
+        assert dup.status_code == 409
+    with TestClient(app) as c:
+        r = c.post("/api/v1/auth/login", json={"email": email.upper(), "password": "secure_password123"})
+        assert r.status_code == 200
+
+
+def test_token_without_numeric_subject_is_401_not_500() -> None:
+    from app.keys import keys
+    from app.tokens import create_access_token
+
+    token = create_access_token(subject="not-a-number", private_key_pem=keys.private_pem)
+    with TestClient(app) as c:
+        r = c.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+        assert r.status_code == 401
+
+
+def test_logout_expires_cookies_with_their_attributes() -> None:
+    with TestClient(app) as c:
+        c.post("/api/v1/auth/signup", json={"email": _email("out"), "password": "secure_password123"})
+        r = c.post("/api/v1/auth/logout")
+        cookies = r.headers.get_list("set-cookie")
+        assert len(cookies) == 2
+        for header in cookies:
+            assert "Max-Age=0" in header and "HttpOnly" in header and "SameSite=strict" in header

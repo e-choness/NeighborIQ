@@ -4,13 +4,13 @@
 
 <script setup lang="ts">
 /**
- * Replaces vitepress-plugin-mermaid's component (aliased in config.mts). The plugin's
- * version hard-codes theme 'dark' in dark mode and leaves Mermaid's startOnLoad on
- * until after two awaits, so empty .mermaid divs flash "Syntax error in text".
+ * Renders ```mermaid fences (config.mts turns them into <Mermaid>). Mermaid's startOnLoad is
+ * switched off before the first await, so empty .mermaid divs never flash "Syntax error in
+ * text"; dark mode uses our own darkTheme rather than Mermaid's plain 'dark'.
  */
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useData } from 'vitepress'
-import settings from 'virtual:mermaid-config'
+import { mermaidConfig as settings } from '../mermaid'
 
 const props = defineProps({
   graph: { type: String, required: true },

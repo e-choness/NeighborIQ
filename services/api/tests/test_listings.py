@@ -162,3 +162,35 @@ def test_rows_carry_yields_and_sort_by_yield(client: TestClient, listings) -> No
     ]
     assert [i["gross_yield_pct"] for i in items] == [4.1, 2.9]
     assert items[0]["cap_rate_pct"] == 2.05
+
+
+def test_price_per_sqft_sort_keeps_fractions(client: TestClient, admin_headers) -> None:
+    """$/sqft that differ only after the decimal point must still sort correctly (no integer division)."""
+    tag = uuid.uuid4().hex[:8]
+    a = client.post(
+        "/api/v1/houses", json=_listing(title=f"ppsf {tag}", price=1000, sqft=300), headers=admin_headers
+    ).json()  # 3.33 $/sqft
+    b = client.post(
+        "/api/v1/houses", json=_listing(title=f"ppsf {tag}", price=1001, sqft=301), headers=admin_headers
+    ).json()  # 3.326 $/sqft — lower, though both truncate to 3
+    try:
+        items = client.get(
+            "/api/v1/houses", params={"q": tag, "sort": "price_per_sqft", "order": "asc"}
+        ).json()
+        assert [h["id"] for h in items["items"]] == [b["id"], a["id"]]
+    finally:
+        for house in (a, b):
+            client.delete(f"/api/v1/houses/{house['id']}", headers=admin_headers)
+
+
+def test_sqft_update_recomputes_area(client: TestClient, listings, admin_headers) -> None:
+    house_id = listings["condo"]["id"]
+    r = client.put(f"/api/v1/houses/{house_id}", json={"sqft": 1076}, headers=admin_headers)
+    assert r.status_code == 200
+    assert r.json()["sqft"] == 1076 and r.json()["area"] == 99.96
+
+
+def test_search_treats_wildcards_literally(client: TestClient, listings) -> None:
+    # As a LIKE wildcard "_" would match the 5th character of TAG; taken literally it matches nothing
+    assert client.get("/api/v1/houses", params={"q": TAG}).json()["total"] > 0
+    assert client.get("/api/v1/houses", params={"q": f"{TAG[:4]}_{TAG[5:]}"}).json()["total"] == 0

@@ -73,6 +73,7 @@ class AzureOpenAINarrativeAdapter:
       AZURE_OPENAI_KEY      — API key
       AZURE_OPENAI_ENDPOINT — Azure resource endpoint URL
       AZURE_OPENAI_DEPLOY   — Deployment name (default: gpt-35-turbo)
+      AZURE_OPENAI_API_VERSION — REST API version (default: 2024-10-21, the GA version)
     """
 
     def __init__(
@@ -80,7 +81,7 @@ class AzureOpenAINarrativeAdapter:
         api_key: str,
         endpoint: str,
         deployment: str = "gpt-35-turbo",
-        api_version: str = "2024-02-01",
+        api_version: str = "2024-10-21",
     ):
         self.api_key = api_key
         self.endpoint = endpoint
@@ -107,7 +108,10 @@ class AzureOpenAINarrativeAdapter:
                 max_tokens=400,
                 temperature=0.2,
             )
-            return response.choices[0].message.content.strip()
+            content = response.choices[0].message.content if response.choices else None
+            if not content:  # e.g. filtered by Azure content safety
+                raise ValueError("Azure OpenAI returned an empty completion")
+            return content.strip()
         except Exception as exc:
             logger.error("Azure OpenAI call failed for city=%s: %s", city, exc)
             raise
@@ -135,7 +139,12 @@ def get_adapter(provider: str | None = None) -> LocalNarrativeAdapter | AzureOpe
                 "is not set — falling back to local adapter."
             )
             return LocalNarrativeAdapter()
-        return AzureOpenAINarrativeAdapter(api_key=api_key, endpoint=endpoint, deployment=deployment)
+        return AzureOpenAINarrativeAdapter(
+            api_key=api_key,
+            endpoint=endpoint,
+            deployment=deployment,
+            api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-10-21"),
+        )
 
     return LocalNarrativeAdapter()
 

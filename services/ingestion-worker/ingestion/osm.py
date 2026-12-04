@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
 
 OVERPASS_URL = os.getenv("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
-USER_AGENT = "NeighborIQ/0.2 (+https://github.com/e-choness/neighboriq)"
+USER_AGENT = "NeighborIQ/0.3 (+https://github.com/e-choness/NeighborIQ)"
 
 # How far to look, and how many links to keep per listing, by category
 LINK_RULES = {

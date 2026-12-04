@@ -21,13 +21,24 @@ from shared.database.urls import async_database_url
 # Any libpq-style DATABASE_URL works (see shared/database/urls.py)
 DATABASE_URL = async_database_url()
 
-# Create async engine
-# NullPool: don't pool connections in development (simpler; each request gets fresh connection)
-# QueuePool would be used in production
+# Pooled connections by default, checked before use (a managed database may drop idle ones).
+# DB_NULL_POOL=1 opens a fresh connection per session instead — the API tests need it, since
+# each TestClient runs its own event loop and asyncpg connections can't move between loops.
+_POOL = (
+    {"poolclass": NullPool}
+    if os.getenv("DB_NULL_POOL", "0") == "1"
+    else {
+        "pool_pre_ping": True,
+        "pool_size": int(os.getenv("DB_POOL_SIZE", "5")),
+        "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "10")),
+        "pool_recycle": 1800,
+    }
+)
+
 engine = create_async_engine(
     DATABASE_URL,
     echo=False,  # Set to True for SQL logging
-    poolclass=NullPool,  # Disable pooling for dev
+    **_POOL,
     connect_args={
         "timeout": 30,
         "command_timeout": 30,

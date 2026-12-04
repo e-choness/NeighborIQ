@@ -21,26 +21,25 @@ import logging
 import os
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from insights.feature_engineering import extract_features, features_to_array
 from insights.ml_models import MODEL_VERSION, load_model, predict_price
 from insights.narrative import get_adapter
 from shared.analytics import cashflow
-from shared.database.sync import sync_database_url
+from shared.database.sync import SessionLocal
 from tasks.celery_app import app
 
 logger = logging.getLogger(__name__)
-
-DATABASE_URL = sync_database_url()
 
 MODEL_PATH = os.getenv("MODEL_PATH", "/app/models/price_prediction.joblib")
 
 
 def _get_session() -> Session:
-    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-    return sessionmaker(bind=engine)()
+    # One engine (and connection pool) per worker process: building an engine per task
+    # leaked its pooled connections until PostgreSQL ran out of slots.
+    return SessionLocal()
 
 
 # ---------------------------------------------------------------------------
@@ -72,20 +71,25 @@ def compute_insights(self, house_ids: list[int], session: Session | None = None)
                 logger.warning("House id=%d not found — skipping.", house_id)
                 continue
 
+            # Each write runs in a savepoint: a failed statement aborts the whole PostgreSQL
+            # transaction, which would otherwise make every later house in the batch fail too.
+
             # Price prediction (skipped if no backtested model exists yet)
             if bundle is not None:
                 try:
                     vec = features_to_array(extract_features(house, bundle["city_medians"]))
                     prediction = predict_price(bundle, vec)
-                    _upsert_prediction(session, house_id, prediction)
+                    with session.begin_nested():
+                        _upsert_prediction(session, house_id, prediction)
                 except Exception:
                     logger.exception("Price prediction failed for house_id=%d", house_id)
 
             # Rental yield (needs a rent benchmark for the city)
             try:
-                yield_data = compute_rental_yield(session, house)
-                if yield_data is not None:
-                    _upsert_rental_yield(session, yield_data)
+                with session.begin_nested():
+                    yield_data = compute_rental_yield(session, house)
+                    if yield_data is not None:
+                        _upsert_rental_yield(session, yield_data)
             except Exception:
                 logger.exception("Rental yield failed for house_id=%d", house_id)
 
@@ -334,7 +338,18 @@ def _upsert_rental_yield(session: Session, yield_data: dict) -> None:
 
 
 def _upsert_market_insight(session: Session, city: str, summary: str, region: str = "") -> None:
-    expires = datetime.now(UTC) + timedelta(days=7)
+    now = datetime.now(UTC)
+    expires = now + timedelta(days=7)
+    # Readers only use the newest unexpired row; a narrative is written after every ingestion
+    # batch, so drop this city's expired ones instead of letting the table grow forever.
+    session.execute(
+        text("""
+            DELETE FROM house_market_insights
+            WHERE LOWER(city) = LOWER(:city) AND region IS NOT DISTINCT FROM :region
+              AND expires_at IS NOT NULL AND expires_at < :now
+        """),
+        {"city": city, "region": region or None, "now": now},
+    )
     session.execute(
         text("""
             INSERT INTO house_market_insights
@@ -347,7 +362,7 @@ def _upsert_market_insight(session: Session, city: str, summary: str, region: st
             "region": region or None,
             "summary_text": summary,
             "model_version": f"narrative-{os.getenv('NARRATIVE_PROVIDER', 'local')}-v2",
-            "now": datetime.now(UTC),
+            "now": now,
             "expires_at": expires,
         },
     )
