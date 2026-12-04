@@ -16,7 +16,7 @@ RUN npm run build
 
 # Stage 2 — serve with nginx
 # Pinned stable line (Dependabot bumps tag and digest together)
-FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 AS runtime
+FROM nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7 AS runtime
 # The digest pin lags Alpine's security fixes (the image scan fails on any fixable HIGH), so pull them in
 RUN apk upgrade --no-cache
 COPY --from=builder /app/dist /usr/share/nginx/html
