@@ -1,6 +1,6 @@
 # Browser tests (Playwright + Chromium). Build context: repository root.
 #   docker compose --profile test run --rm test-frontend-e2e
-FROM mcr.microsoft.com/playwright:v1.65.2-noble
+FROM mcr.microsoft.com/playwright:v1.66.1-noble
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json ./
