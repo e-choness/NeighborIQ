@@ -3,10 +3,10 @@ celery[redis]==5.7.0
 # CPU-only build on Linux (images, CI): the regular wheel bundles ~350 MB of unused NVIDIA libraries
 xgboost-cpu==3.4.1; sys_platform == "linux"
 xgboost==3.4.1; sys_platform != "linux"
-scikit-learn==1.9.1
+scikit-learn==1.10.0
 joblib==1.6.0
 numpy==2.5.5
-openai==3.63.0  # optional narrative provider (NARRATIVE_PROVIDER=azure)
+openai==3.74.1  # optional narrative provider (NARRATIVE_PROVIDER=azure)
 # tests
 pytest==9.2.0
 pytest-mock==3.17.0
